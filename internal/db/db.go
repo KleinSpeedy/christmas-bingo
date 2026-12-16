@@ -27,6 +27,7 @@ func Open(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+
 	database.SetMaxOpenConns(1)
 
 	for _, statement := range []string{
@@ -45,6 +46,7 @@ func Open(path string) (*sql.DB, error) {
 		database.Close()
 		return nil, fmt.Errorf("read database schema: %w", err)
 	}
+
 	if _, err := database.Exec(string(schemaSQL)); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("initialize database schema: %w", err)
@@ -54,5 +56,6 @@ func Open(path string) (*sql.DB, error) {
 		database.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
+
 	return database, nil
 }

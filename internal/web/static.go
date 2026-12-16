@@ -31,19 +31,23 @@ func Handler(api http.Handler) (http.Handler, error) {
 		if name == "." || name == "" {
 			name = "index.html"
 		}
+
 		info, err := fs.Stat(files, name)
 		if err != nil || info.IsDir() {
 			name = "index.html"
 		}
+
 		content, err := fs.ReadFile(files, name)
 		if err != nil {
 			http.Error(w, "Frontend assets are unavailable", http.StatusInternalServerError)
 			return
 		}
+
 		contentType := mime.TypeByExtension(path.Ext(name))
 		if contentType == "" {
 			contentType = http.DetectContentType(content)
 		}
+
 		w.Header().Set("Content-Type", contentType)
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(content))
 	}), nil

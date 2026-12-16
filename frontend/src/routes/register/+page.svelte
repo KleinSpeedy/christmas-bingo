@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ApiError, register } from '../../lib/api';
+	import { register } from '../../lib/api/auth';
+	import { ApiError } from '../../lib/api';
 
 	let username = $state('');
 	let password = $state('');
@@ -38,11 +39,7 @@
 <section class="mx-auto flex min-h-[calc(100vh-73px)] max-w-6xl items-center justify-center px-5 py-12">
 	<div class="w-full max-w-md rounded-3xl border border-green-900/10 bg-white/85 p-7 shadow-xl shadow-green-950/5 sm:p-10">
 		<a href="/" class="text-sm font-semibold text-green-900 hover:text-amber-600">← Zur Startseite</a>
-		<div class="mt-7">
-			<p class="text-sm font-bold uppercase tracking-[0.18em] text-green-900">Dabei sein</p>
-			<h1 class="mt-2 text-3xl font-black tracking-tight text-red-900">Dein Platz am Spieltisch.</h1>
-			<p class="mt-3 text-sm leading-6 text-red-950/65">Erstelle dein Konto – ganz ohne E-Mail-Adresse.</p>
-		</div>
+		<h1 class="mt-7 text-3xl font-black tracking-tight text-red-900">Konto erstellen</h1>
 
 		<form class="mt-8 space-y-4" onsubmit={submit}>
 			<label class="block space-y-2">
@@ -54,7 +51,7 @@
 					minlength="3"
 					maxlength="32"
 					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
-					placeholder="Dein Username"
+					placeholder="Username"
 				/>
 			</label>
 			<label class="block space-y-2">
@@ -67,7 +64,7 @@
 					minlength="8"
 					maxlength="72"
 					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
-					placeholder="Mindestens 8 Zeichen"
+					placeholder="Passwort"
 				/>
 			</label>
 			<label class="block space-y-2">
@@ -80,7 +77,7 @@
 					minlength="8"
 					maxlength="72"
 					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
-					placeholder="Passwort erneut eingeben"
+					placeholder="Passwort wiederholen"
 				/>
 			</label>
 			{#if errorMessage}
@@ -95,8 +92,7 @@
 			</button>
 		</form>
 		<p class="mt-6 text-center text-sm text-red-950/65">
-			Du hast schon ein Konto?
-			<a href="/login" class="font-bold text-green-900 hover:text-amber-600">Anmelden</a>
+			Du hast schon ein Konto? <a href="/login" class="font-bold text-green-900 hover:text-amber-600">Anmelden</a>
 		</p>
 	</div>
 </section>

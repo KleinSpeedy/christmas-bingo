@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ApiError, login } from '../../lib/api';
+	import { login } from '../../lib/api/auth';
+	import { ApiError } from '../../lib/api';
 
 	let username = $state('');
 	let password = $state('');
@@ -32,11 +33,7 @@
 <section class="mx-auto flex min-h-[calc(100vh-73px)] max-w-6xl items-center justify-center px-5 py-12">
 	<div class="w-full max-w-md rounded-3xl border border-red-900/10 bg-white/85 p-7 shadow-xl shadow-red-950/5 sm:p-10">
 		<a href="/" class="text-sm font-semibold text-green-900 hover:text-amber-600">← Zur Startseite</a>
-		<div class="mt-7">
-			<p class="text-sm font-bold uppercase tracking-[0.18em] text-green-900">Willkommen zurück</p>
-			<h1 class="mt-2 text-3xl font-black tracking-tight text-red-900">Schön, dass du da bist.</h1>
-			<p class="mt-3 text-sm leading-6 text-red-950/65">Melde dich mit deinem Username an und spiel weiter.</p>
-		</div>
+		<h1 class="mt-7 text-3xl font-black tracking-tight text-red-900">Anmelden</h1>
 
 		<form class="mt-8 space-y-5" onsubmit={submit}>
 			<label class="block space-y-2">
@@ -48,7 +45,7 @@
 					minlength="3"
 					maxlength="32"
 					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
-					placeholder="Dein Username"
+					placeholder="Username"
 				/>
 			</label>
 			<label class="block space-y-2">
@@ -59,7 +56,7 @@
 					autocomplete="current-password"
 					required
 					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
-					placeholder="Dein Passwort"
+					placeholder="Passwort"
 				/>
 			</label>
 			{#if errorMessage}
@@ -74,8 +71,7 @@
 			</button>
 		</form>
 		<p class="mt-6 text-center text-sm text-red-950/65">
-			Noch kein Konto?
-			<a href="/register" class="font-bold text-green-900 hover:text-amber-600">Jetzt registrieren</a>
+			Noch kein Konto? <a href="/register" class="font-bold text-green-900 hover:text-amber-600">Registrieren</a>
 		</p>
 	</div>
 </section>

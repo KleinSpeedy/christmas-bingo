@@ -3,6 +3,24 @@ export interface User {
 	username: string;
 }
 
+export interface GameSummary {
+	id: number;
+	title: string;
+	invite_code: string;
+	status: 'planning' | 'active' | 'finished';
+	starts_at: string;
+	ends_at: string;
+	creator_id: number;
+	player_count: number;
+}
+
+export interface GameDetails {
+	game: GameSummary;
+	players: { id: number; username: string }[];
+	prompts: { id: number; text: string; vote_count: number; user_voted: boolean }[];
+	user_votes: number;
+}
+
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -13,7 +31,7 @@ export class ApiError extends Error {
 	}
 }
 
-async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
 	const response = await fetch(path, {
 		method,
 		credentials: 'include',
@@ -34,20 +52,4 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
 		throw new ApiError(detail, response.status);
 	}
 	return result as T;
-}
-
-export function register(username: string, password: string): Promise<User> {
-	return request('/api/auth/register', 'POST', { username, password });
-}
-
-export function login(username: string, password: string): Promise<User> {
-	return request('/api/auth/login', 'POST', { username, password });
-}
-
-export function logout(): Promise<void> {
-	return request('/api/auth/logout', 'POST');
-}
-
-export function currentUser(): Promise<User> {
-	return request('/api/auth/me', 'GET');
 }

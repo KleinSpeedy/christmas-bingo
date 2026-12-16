@@ -14,7 +14,7 @@ christmas-bingo/
 ├── internal/
 │   ├── db/
 │   │   ├── db.go                # SQLite-Verbindung (WAL-Modus) & Migration
-│   │   └── schema.sql           # Dein Datenbankschema
+│   │   └── schema.sql           # Datenbankschema
 │   ├── auth/                    # Passwort-Hashing (bcrypt) & Session/JWT
 │   ├── api/                     # HTTP-Handler & OpenAPI-Routen
 │   └── game/                    # Bingo-Logik (5x5-Board-Generator & Punktezählung)

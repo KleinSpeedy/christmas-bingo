@@ -14,6 +14,8 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/kleinspeedy/christmas-bingo/internal/api"
 	"github.com/kleinspeedy/christmas-bingo/internal/db"
+	"github.com/kleinspeedy/christmas-bingo/internal/repository"
+	"github.com/kleinspeedy/christmas-bingo/internal/service"
 	"github.com/kleinspeedy/christmas-bingo/internal/web"
 )
 
@@ -31,6 +33,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize database: %v", err)
 	}
+
 	defer database.Close()
 	address := os.Getenv("ADDR")
 	if address == "" {
@@ -40,7 +43,15 @@ func main() {
 	apiMux := http.NewServeMux()
 	// TODO: Get version from git config
 	apiServer := humago.New(apiMux, huma.DefaultConfig("Christmas Bingo API", "1.0.0"))
-	api.RegisterAuthRoutes(apiServer, database)
+	sessions := service.NewSessionStore()
+	authService := service.NewAuthService(repository.NewUserRepository(database), sessions)
+	gameService := service.NewGameService(
+		repository.NewGameRepository(database),
+		repository.NewPromptRepository(database),
+		sessions,
+	)
+	api.RegisterAuthRoutes(apiServer, authService)
+	api.RegisterGameRoutes(apiServer, gameService)
 	huma.Register(apiServer, huma.Operation{
 		OperationID: "health",
 		Method:      http.MethodGet,

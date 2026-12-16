@@ -11,7 +11,7 @@
 	<meta name="theme-color" content="#7f1d1d" />
 	<meta
 		name="description"
-		content="Christmas Bingo – macht die Feiertage gemeinsam noch festlicher."
+		content="Christmas Bingo"
 	/>
 </svelte:head>
 
@@ -19,7 +19,6 @@
 	<header class="border-b border-red-900/10 bg-white/70">
 		<nav class="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
 			<a href="/" class="flex items-center gap-2 font-bold tracking-tight text-red-900">
-				<span class="text-2xl" aria-hidden="true">🎄</span>
 				<span>Christmas Bingo</span>
 			</a>
 			<a href="/login" class="text-sm font-semibold text-green-900 transition hover:text-amber-600">
