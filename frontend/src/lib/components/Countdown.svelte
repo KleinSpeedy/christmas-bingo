@@ -2,18 +2,21 @@
 	import { onMount } from 'svelte';
 	import { countdownParts, secondsUntil } from '../utils/formatting';
 
-	let { startsAt }: { startsAt: string } = $props();
+	let { startsAt, onComplete }: { startsAt: string; onComplete?: () => void } = $props();
 	let remainingSeconds = $state(0);
 	let parts = $derived(countdownParts(remainingSeconds));
 
-	$effect(() => {
-		remainingSeconds = secondsUntil(startsAt);
-	});
-
 	onMount(() => {
-		const timer = setInterval(() => {
+		let completed = false;
+		const update = () => {
 			remainingSeconds = secondsUntil(startsAt);
-		}, 1000);
+			if (remainingSeconds === 0 && !completed) {
+				completed = true;
+				onComplete?.();
+			}
+		};
+		update();
+		const timer = setInterval(update, 1000);
 		return () => clearInterval(timer);
 	});
 </script>

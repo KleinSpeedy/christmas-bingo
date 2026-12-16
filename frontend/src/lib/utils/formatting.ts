@@ -26,5 +26,5 @@ export function countdownParts(seconds: number): {
 
 export function secondsUntil(value: string, now = Date.now()): number {
 	const start = new Date(value).getTime();
-	return Number.isFinite(start) ? Math.max(0, Math.floor((start - now) / 1000)) : 0;
+	return Number.isFinite(start) ? Math.max(0, Math.ceil((start - now) / 1000)) : 0;
 }

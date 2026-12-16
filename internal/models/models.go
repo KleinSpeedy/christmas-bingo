@@ -39,3 +39,51 @@ type GameDetails struct {
 	Prompts   []GamePrompt `json:"prompts"`
 	UserVotes int          `json:"user_votes"`
 }
+
+// PlayerCard contains one prompt on a player's bingo board.
+type PlayerCard struct {
+	ID         int64  `json:"id"`
+	Position   int    `json:"position"`
+	PromptText string `json:"prompt_text"`
+	VoteCount  int    `json:"vote_count"`
+	Checked    bool   `json:"checked"`
+	CheckedAt  string `json:"checked_at"`
+}
+
+// PlayerBoardCard adds the participant identity to a persisted card row.
+type PlayerBoardCard struct {
+	PlayerID   int64
+	Username   string
+	ID         int64
+	Position   int
+	PromptText string
+	VoteCount  int
+	Checked    bool
+	CheckedAt  string
+}
+
+// PlayerBoard contains a participant's cards and calculated results.
+type PlayerBoard struct {
+	PlayerID   int64        `json:"player_id"`
+	Username   string       `json:"username"`
+	Cards      []PlayerCard `json:"cards"`
+	BingoCount int          `json:"bingo_count"`
+	Score      int          `json:"score"`
+}
+
+// LeaderboardEntry contains one participant's ranked result.
+type LeaderboardEntry struct {
+	PlayerID   int64  `json:"player_id"`
+	Username   string `json:"username"`
+	BingoCount int    `json:"bingo_count"`
+	Score      int    `json:"score"`
+}
+
+// PlayState contains the effective game status, boards, and leaderboard.
+type PlayState struct {
+	Status      string             `json:"status"`
+	StartsAt    string             `json:"starts_at"`
+	EndsAt      string             `json:"ends_at"`
+	Leaderboard []LeaderboardEntry `json:"leaderboard"`
+	Boards      []PlayerBoard      `json:"boards"`
+}

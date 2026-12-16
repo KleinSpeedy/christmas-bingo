@@ -120,6 +120,30 @@ func (r *PromptRepository) CountVotes(ctx context.Context, gameID, userID int64)
 	return count, nil
 }
 
+// ListPromptIDs returns the prompt IDs belonging to a game.
+func (r *PromptRepository) ListPromptIDs(ctx context.Context, gameID int64) ([]int64, error) {
+	rows, err := r.database.QueryContext(ctx, "SELECT id FROM prompts WHERE game_id = ? ORDER BY id", gameID)
+	if err != nil {
+		return nil, fmt.Errorf("list game prompt IDs: %w", err)
+	}
+
+	defer rows.Close()
+	promptIDs := make([]int64, 0)
+	for rows.Next() {
+		var promptID int64
+		if err := rows.Scan(&promptID); err != nil {
+			return nil, fmt.Errorf("scan game prompt ID: %w", err)
+		}
+
+		promptIDs = append(promptIDs, promptID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate game prompt IDs: %w", err)
+	}
+
+	return promptIDs, nil
+}
+
 // ToggleVote changes a vote atomically and asks policy before inserting.
 func (r *PromptRepository) ToggleVote(ctx context.Context, gameID, promptID, userID int64, allowVote func(int) error) (bool, error) {
 	tx, err := r.database.BeginTx(ctx, nil)

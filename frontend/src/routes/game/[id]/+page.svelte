@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { onDestroy } from 'svelte';
+	import BingoGrid from '../../../lib/components/BingoGrid.svelte';
 	import Countdown from '../../../lib/components/Countdown.svelte';
+	import Leaderboard from '../../../lib/components/Leaderboard.svelte';
 	import PlayerList from '../../../lib/components/PlayerList.svelte';
+	import PlayerSwitcher from '../../../lib/components/PlayerSwitcher.svelte';
 	import PromptForm from '../../../lib/components/PromptForm.svelte';
 	import PromptList from '../../../lib/components/PromptList.svelte';
 	import { currentUser, type User } from '../../../lib/api/auth';
@@ -14,22 +18,37 @@
 		togglePromptVote,
 		type GameDetails
 	} from '../../../lib/api';
+	import { getPlayState, toggleCard, type PlayState } from '../../../lib/api/play';
 	import { formatDateTime } from '../../../lib/utils/date';
 
 	let user = $state<User | null>(null);
 	let details = $state<GameDetails | null>(null);
+	let playState = $state<PlayState | null>(null);
+	let selectedPlayerId = $state<number | null>(null);
 	let errorMessage = $state('');
 	let isLoading = $state(true);
+	let isLoadingPlay = $state(false);
 	let isSavingPrompts = $state(false);
 	let isCopying = $state(false);
 	let promptLines = $state('');
+	let pollTimer: ReturnType<typeof setInterval> | null = null;
+	let transitionTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const gameId = $derived(Number(page.params.id));
+	const status = $derived(playState?.status ?? details?.game.status ?? 'planning');
+	const isActive = $derived(playState?.status === 'active');
+	const selectedBoard = $derived(
+		playState?.boards.find((board) => board.player_id === selectedPlayerId) ?? null
+	);
 
 	$effect(() => {
 		const id = gameId;
 		errorMessage = '';
 		details = null;
+		playState = null;
+		selectedPlayerId = null;
+		if (transitionTimer) clearTimeout(transitionTimer);
+		transitionTimer = null;
 		user = null;
 		isLoading = true;
 		void loadGame(id);
@@ -48,6 +67,9 @@
 			if (id !== gameId) return;
 			user = current;
 			details = loadedDetails;
+			if (loadedDetails.game.status !== 'planning') {
+				await loadPlayState(id);
+			}
 		} catch (error) {
 			if (id !== gameId) return;
 			if (error instanceof ApiError && error.status === 401) {
@@ -62,6 +84,74 @@
 			if (id === gameId) isLoading = false;
 		}
 	}
+
+	async function loadPlayState(id: number) {
+		if (isLoadingPlay) return;
+		isLoadingPlay = true;
+		try {
+			const loadedState = await getPlayState(id);
+			if (id !== gameId) return;
+			playState = loadedState;
+			if (loadedState.status !== 'planning' && transitionTimer) {
+				clearTimeout(transitionTimer);
+				transitionTimer = null;
+			}
+			if (
+				selectedPlayerId === null ||
+				!loadedState.boards.some((board) => board.player_id === selectedPlayerId)
+			) {
+				selectedPlayerId = user?.id ?? loadedState.boards[0]?.player_id ?? null;
+			}
+		} catch (error) {
+			if (id === gameId) {
+				if (error instanceof ApiError && error.status === 401) {
+					await goto('/login');
+					return;
+				}
+				errorMessage =
+					error instanceof ApiError ? error.message : 'Das Spielfeld konnte nicht geladen werden.';
+			}
+		} finally {
+			isLoadingPlay = false;
+		}
+	}
+
+	async function countdownComplete() {
+		if (details) {
+			details = { ...details, game: { ...details.game, status: 'active' } };
+		}
+		await loadPlayState(gameId);
+		if (playState?.status === 'planning' && !transitionTimer) {
+			transitionTimer = setTimeout(() => {
+				transitionTimer = null;
+				void countdownComplete();
+			}, 1000);
+		}
+	}
+
+	async function toggleMyCard(cardId: number) {
+		errorMessage = '';
+		try {
+			playState = await toggleCard(gameId, cardId);
+		} catch (error) {
+			errorMessage = error instanceof ApiError ? error.message : 'Das Feld konnte nicht geändert werden.';
+		}
+	}
+
+	$effect(() => {
+		if (!isActive) return;
+		const id = gameId;
+		pollTimer = setInterval(() => void loadPlayState(id), 5000);
+		return () => {
+			if (pollTimer) clearInterval(pollTimer);
+			pollTimer = null;
+		};
+	});
+
+	onDestroy(() => {
+		if (pollTimer) clearInterval(pollTimer);
+		if (transitionTimer) clearTimeout(transitionTimer);
+	});
 
 	async function refreshGame() {
 		const id = gameId;
@@ -147,58 +237,87 @@
 						</p>
 					</div>
 					<span class="rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-900">
-						{details.game.status === 'planning' ? 'Geplant' : details.game.status === 'active' ? 'Aktiv' : 'Beendet'}
+						{status === 'planning' ? 'Geplant' : status === 'active' ? 'Aktiv' : 'Beendet'}
 					</span>
 				</div>
 
-				{#if details.game.status === 'planning'}
-					<Countdown startsAt={details.game.starts_at} />
+				{#if status === 'planning'}
+					<Countdown startsAt={details.game.starts_at} onComplete={countdownComplete} />
 				{/if}
 
-				<PlayerList players={details.players} />
+				{#if status === 'planning'}
+					<PlayerList players={details.players} />
+				{/if}
 			</div>
 
-			<aside class="rounded-3xl border border-amber-500/30 bg-amber-50/80 p-6 shadow-lg shadow-amber-950/5">
-				<h2 class="text-sm font-bold uppercase tracking-[0.14em] text-green-900">Einladungscode</h2>
-				<p class="mt-3 font-mono text-3xl font-black tracking-[0.2em] text-red-900">{details.game.invite_code}</p>
-				<button
-					type="button"
-					onclick={copyInviteCode}
-					disabled={isCopying}
-					class="mt-4 w-full rounded-xl bg-green-900 px-4 py-3 font-bold text-white transition hover:bg-green-950 disabled:opacity-60"
-				>
-					{isCopying ? 'Wird kopiert …' : 'Code kopieren'}
-				</button>
-			</aside>
+			{#if status === 'planning'}
+				<aside class="rounded-3xl border border-amber-500/30 bg-amber-50/80 p-6 shadow-lg shadow-amber-950/5">
+					<h2 class="text-sm font-bold uppercase tracking-[0.14em] text-green-900">Einladungscode</h2>
+					<p class="mt-3 font-mono text-3xl font-black tracking-[0.2em] text-red-900">{details.game.invite_code}</p>
+					<button
+						type="button"
+						onclick={copyInviteCode}
+						disabled={isCopying}
+						class="mt-4 w-full rounded-xl bg-green-900 px-4 py-3 font-bold text-white transition hover:bg-green-950 disabled:opacity-60"
+					>
+						{isCopying ? 'Wird kopiert …' : 'Code kopieren'}
+					</button>
+				</aside>
+			{/if}
 		</div>
 
 		{#if errorMessage}
 			<p class="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{errorMessage}</p>
 		{/if}
 
-		<section class="mt-8 rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9">
-			<div class="flex flex-wrap items-end justify-between gap-3">
-				<h2 class="text-2xl font-black text-red-900">Aussagen zum Abstimmen</h2>
-				<p class="font-bold text-green-900">{details.prompts.length} / 25</p>
-			</div>
+		{#if status === 'planning'}
+			<section class="mt-8 rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9">
+				<div class="flex flex-wrap items-end justify-between gap-3">
+					<h2 class="text-2xl font-black text-red-900">Aussagen zum Abstimmen</h2>
+					<p class="font-bold text-green-900">{details.prompts.length} / 25</p>
+				</div>
 
-			{#if details.game.creator_id === user.id && details.game.status === 'planning'}
-				<PromptForm
-					bind:lines={promptLines}
-					saving={isSavingPrompts}
-					disabled={details.prompts.length >= 25}
-					onsubmit={submitPrompts}
+				{#if details.game.creator_id === user.id}
+					<PromptForm
+						bind:lines={promptLines}
+						saving={isSavingPrompts}
+						disabled={details.prompts.length >= 25}
+						onsubmit={submitPrompts}
+					/>
+				{/if}
+
+				<PromptList
+					prompts={details.prompts}
+					userVotes={details.user_votes}
+					canManage={details.game.creator_id === user.id}
+					onvote={toggleVote}
+					ondelete={removePrompt}
 				/>
-			{/if}
-
-			<PromptList
-				prompts={details.prompts}
-				userVotes={details.user_votes}
-				canManage={details.game.creator_id === user.id && details.game.status === 'planning'}
-				onvote={toggleVote}
-				ondelete={removePrompt}
-			/>
-		</section>
+			</section>
+		{:else}
+			<section class="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+				<div class="min-w-0 space-y-4">
+					{#if playState && selectedBoard}
+						<PlayerSwitcher
+							boards={playState.boards}
+							{selectedPlayerId}
+							onselect={(playerId) => (selectedPlayerId = playerId)}
+						/>
+						<BingoGrid
+							board={selectedBoard}
+							status={playState.status}
+							isOwnBoard={selectedBoard.player_id === user.id}
+							ontoggle={toggleMyCard}
+						/>
+					{:else if isLoadingPlay}
+						<p class="rounded-2xl bg-white p-6 text-green-900">Spielfeld wird geladen …</p>
+					{/if}
+				</div>
+				{#if playState}
+					<Leaderboard entries={playState.leaderboard} status={playState.status} />
+				{/if}
+			</section>
+		{/if}
 	{:else}
 		<div class="mx-auto max-w-xl rounded-2xl bg-white p-8 text-center shadow-xl">
 			<p class="text-red-800" role="alert">{errorMessage || 'Dieses Spiel ist nicht verfügbar.'}</p>

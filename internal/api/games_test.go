@@ -2,12 +2,14 @@ package api
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -19,6 +21,7 @@ import (
 
 type gameTestApp struct {
 	handler     http.Handler
+	database    *sql.DB
 	hostToken   string
 	playerToken string
 }
@@ -111,6 +114,126 @@ func TestGameDetailsAndPromptDeletion(t *testing.T) {
 	}
 }
 
+func TestPlayStateGeneratesBoardsAndTogglesOnlyOwnedCards(t *testing.T) {
+	app := newGameTestApp(t)
+	game := createTestGame(t, app)
+	joinTestGame(t, app, game.InviteCode)
+	addTestPrompts(t, app, game.ID, 25)
+	toggleTestVote(t, app, game.ID, 1)
+
+	startsAt := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	endsAt := time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	if _, err := app.database.Exec("UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?", startsAt, endsAt, game.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	path := fmt.Sprintf("/api/games/%d/play", game.ID)
+	response := requestJSON(t, app.handler, http.MethodGet, path, app.playerToken, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("get play state status = %d, body = %s", response.Code, response.Body.String())
+	}
+	var state models.PlayState
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != "active" || len(state.Boards) != 2 || len(state.Leaderboard) != 2 {
+		t.Fatalf("unexpected play state: status=%q boards=%d leaderboard=%d", state.Status, len(state.Boards), len(state.Leaderboard))
+	}
+
+	var playerBoard, otherBoard *models.PlayerBoard
+	for i := range state.Boards {
+		board := &state.Boards[i]
+		if len(board.Cards) != 25 {
+			t.Fatalf("player %q has %d cards, want 25", board.Username, len(board.Cards))
+		}
+		if board.Username == "player" {
+			playerBoard = board
+		} else {
+			otherBoard = board
+		}
+	}
+	if playerBoard == nil || otherBoard == nil {
+		t.Fatalf("expected boards for both players: %+v", state.Boards)
+	}
+
+	var votedCard models.PlayerCard
+	for _, card := range playerBoard.Cards {
+		if card.VoteCount == 1 {
+			votedCard = card
+			break
+		}
+	}
+	if votedCard.ID == 0 {
+		t.Fatal("player board has no card for the voted prompt")
+	}
+
+	togglePath := fmt.Sprintf("/api/games/%d/cards/%d/toggle", game.ID, votedCard.ID)
+	response = requestJSON(t, app.handler, http.MethodPost, togglePath, app.playerToken, `{}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("toggle own card status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	for _, board := range state.Boards {
+		if board.Username == "player" && (board.Score != 125 || !board.Cards[votedCard.Position].Checked || board.Cards[votedCard.Position].CheckedAt == "") {
+			t.Fatalf("player board score/state = %d/%v/%q, want 125/checked/timestamp", board.Score, board.Cards[votedCard.Position].Checked, board.Cards[votedCard.Position].CheckedAt)
+		}
+	}
+
+	response = requestJSON(t, app.handler, http.MethodPost, togglePath, app.playerToken, `{}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("toggle own card off status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	for _, board := range state.Boards {
+		if board.Username == "player" && (board.Score != 0 || board.Cards[votedCard.Position].Checked || board.Cards[votedCard.Position].CheckedAt != "") {
+			t.Fatalf("player board after untoggle = score %d, card %+v; want zero and unchecked", board.Score, board.Cards[votedCard.Position])
+		}
+	}
+
+	foreignCardPath := fmt.Sprintf("/api/games/%d/cards/%d/toggle", game.ID, otherBoard.Cards[0].ID)
+	response = requestJSON(t, app.handler, http.MethodPost, foreignCardPath, app.playerToken, `{}`)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("toggle other player's card status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+
+	response = requestJSON(t, app.handler, http.MethodPost, fmt.Sprintf("/api/games/%d/prompts", game.ID), app.hostToken, `{"lines":"Zu spät"}`)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("add prompt after game start status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	response = requestJSON(t, app.handler, http.MethodDelete, fmt.Sprintf("/api/games/%d/prompts/1", game.ID), app.hostToken, "")
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("delete prompt after game start status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	response = requestJSON(t, app.handler, http.MethodPost, fmt.Sprintf("/api/games/%d/prompts/1/vote", game.ID), app.playerToken, `{}`)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("toggle vote after game start status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	response = requestJSON(t, app.handler, http.MethodPost, "/api/games/join", app.playerToken, `{"invite_code":"`+game.InviteCode+`"}`)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("join game after start status = %d, want %d", response.Code, http.StatusNotFound)
+	}
+
+	finishedAt := time.Now().Add(-time.Second).UTC().Format(time.RFC3339)
+	if _, err := app.database.Exec("UPDATE games SET ends_at = ? WHERE id = ?", finishedAt, game.ID); err != nil {
+		t.Fatal(err)
+	}
+	response = requestJSON(t, app.handler, http.MethodGet, path, app.playerToken, "")
+	if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != "finished" {
+		t.Fatalf("play state status = %q, want finished", state.Status)
+	}
+	response = requestJSON(t, app.handler, http.MethodPost, togglePath, app.playerToken, `{}`)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("toggle after game end status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+}
+
 func newGameTestApp(t *testing.T) *gameTestApp {
 	t.Helper()
 	database, err := db.Open(":memory:")
@@ -144,7 +267,7 @@ func newGameTestApp(t *testing.T) *gameTestApp {
 		sessions,
 	)
 	RegisterGameRoutes(api, games)
-	return &gameTestApp{handler: mux, hostToken: hostToken, playerToken: playerToken}
+	return &gameTestApp{handler: mux, database: database, hostToken: hostToken, playerToken: playerToken}
 }
 
 func createTestGame(t *testing.T, app *gameTestApp) models.GameSummary {

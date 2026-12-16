@@ -10,7 +10,8 @@
 - **Balanced Whitespace:**
   - NEVER put a blank line immediately after `{` or immediately before `}`.
   - NEVER put a blank line between `res, err := fn()` and `if err != nil`.
-  - ALWAYS put ONE blank line *after* the closing `}` of an `if` block before the next statement, if its a logical block.
+  - ALWAYS put ONE blank line *after* the closing `}` of an `if` block before the next statement.
+    - This isnt a strict rule for all if statements, but the ones that cannot be grouped logically!
   - ALWAYS put ONE blank line between separate route registrations (`huma.Register(...)`) or distinct logical steps (e.g., input validation, DB call, response mapping).
 - **No Over-Engineering & No Dead Code:**
   - Delete all unused functions, types, and parameters.

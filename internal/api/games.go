@@ -26,6 +26,12 @@ type promptPathInput struct {
 	Cookie   string `header:"Cookie"`
 }
 
+type cardPathInput struct {
+	ID     int64  `path:"id"`
+	CardID int64  `path:"card_id"`
+	Cookie string `header:"Cookie"`
+}
+
 type gameListOutput struct {
 	Body struct {
 		Games []models.GameSummary `json:"games"`
@@ -60,6 +66,10 @@ type joinGameOutput struct {
 
 type gameDetailsOutput struct {
 	Body models.GameDetails
+}
+
+type playStateOutput struct {
+	Body models.PlayState
 }
 
 type addPromptsInput struct {
@@ -129,8 +139,20 @@ func RegisterGameRoutes(api huma.API, games *service.GameService) {
 	huma.Register(api, huma.Operation{
 		OperationID: "toggleGamePromptVote", Method: http.MethodPost, Path: "/api/games/{id}/prompts/{prompt_id}/vote",
 		Summary: "Toggle a vote for a prompt", Tags: []string{"Games"},
-		Errors: []int{http.StatusConflict, http.StatusNotFound, http.StatusUnauthorized, http.StatusInternalServerError},
+		Errors: []int{http.StatusConflict, http.StatusForbidden, http.StatusNotFound, http.StatusUnauthorized, http.StatusInternalServerError},
 	}, handler.toggleVote)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getGamePlayState", Method: http.MethodGet, Path: "/api/games/{id}/play",
+		Summary: "Get game boards and leaderboard", Tags: []string{"Games"},
+		Errors: []int{http.StatusNotFound, http.StatusUnauthorized, http.StatusInternalServerError},
+	}, handler.playState)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "toggleGameCard", Method: http.MethodPost, Path: "/api/games/{id}/cards/{card_id}/toggle",
+		Summary: "Toggle a card on the current player's board", Tags: []string{"Games"},
+		Errors: []int{http.StatusForbidden, http.StatusNotFound, http.StatusUnauthorized, http.StatusInternalServerError},
+	}, handler.toggleCard)
 }
 
 func (h *gameHandler) list(ctx context.Context, input *authenticatedInput) (*gameListOutput, error) {
@@ -234,4 +256,22 @@ func (h *gameHandler) toggleVote(ctx context.Context, input *promptPathInput) (*
 	output := &voteOutput{}
 	output.Body.Voted = voted
 	return output, nil
+}
+
+func (h *gameHandler) playState(ctx context.Context, input *gamePathInput) (*playStateOutput, error) {
+	state, err := h.service.GetPlayState(ctx, sessionToken(input.Cookie), input.ID)
+	if err != nil {
+		return nil, mapServiceError(err)
+	}
+
+	return &playStateOutput{Body: state}, nil
+}
+
+func (h *gameHandler) toggleCard(ctx context.Context, input *cardPathInput) (*playStateOutput, error) {
+	state, err := h.service.ToggleCard(ctx, sessionToken(input.Cookie), input.ID, input.CardID)
+	if err != nil {
+		return nil, mapServiceError(err)
+	}
+
+	return &playStateOutput{Body: state}, nil
 }
