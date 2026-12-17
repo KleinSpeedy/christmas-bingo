@@ -33,8 +33,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize database: %v", err)
 	}
-
 	defer database.Close()
+
 	address := os.Getenv("ADDR")
 	if address == "" {
 		address = ":8080"

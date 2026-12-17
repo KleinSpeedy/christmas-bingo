@@ -63,3 +63,34 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (m
 
 	return user, passwordHash, nil
 }
+
+// change the password of a user
+// this should only be available for the cli app
+func (r *UserRepository) ChangePassswordFromCli(username string, passwordHash []byte) error {
+	var user models.User
+
+	err := r.database.QueryRow("SELECT id, username FROM users WHERE username = ?", username).Scan(&user.ID, &user.Username)
+	if err != nil {
+		return err
+	}
+
+	// TODO: Is this even possible?
+	if user.Username != username {
+		return fmt.Errorf("username doesnt match")
+	}
+
+	res, err := r.database.Exec("UPDATE users SET password_hash = ? WHERE id = ?", passwordHash, user.ID)
+	if err != nil {
+		return err
+	}
+
+	num, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if num != 1 {
+		return fmt.Errorf("Couldnt change password in database")
+	}
+
+	return nil
+}

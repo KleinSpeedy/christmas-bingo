@@ -1,5 +1,7 @@
 package models
 
+import "fmt"
+
 // GameStatus is the effective lifecycle status of a game.
 type GameStatus string
 
@@ -96,4 +98,17 @@ type PlayState struct {
 	EndsAt      string             `json:"ends_at"`
 	Leaderboard []LeaderboardEntry `json:"leaderboard"`
 	Boards      []PlayerBoard      `json:"boards"`
+}
+
+// contains version information of app
+type AppVersion struct {
+	Major, Minor, Bugfix int
+	Hash                 string
+}
+
+func (v AppVersion) String() string {
+	if v.Hash == "" {
+		return fmt.Sprintf("v%d.%d.%d", v.Major, v.Minor, v.Bugfix)
+	}
+	return fmt.Sprintf("v%d.%d.%d-%s", v.Major, v.Minor, v.Bugfix, v.Hash)
 }
