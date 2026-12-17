@@ -7,7 +7,7 @@ export interface GameSummary {
 	id: number;
 	title: string;
 	invite_code: string;
-	status: 'planning' | 'active' | 'finished';
+	status: 'planning' | 'incomplete' | 'active' | 'finished';
 	starts_at: string;
 	ends_at: string;
 	creator_id: number;

@@ -1,15 +1,20 @@
 <script lang="ts">
+	import { Trophy } from '@lucide/svelte';
 	import type { LeaderboardEntry } from '../api/play';
 
 	let {
 		entries,
 		status
-	}: { entries: LeaderboardEntry[]; status: 'planning' | 'active' | 'finished' } = $props();
+	}: { entries: LeaderboardEntry[]; status: 'planning' | 'incomplete' | 'active' | 'finished' } =
+		$props();
 </script>
 
 <section class="rounded-2xl border border-green-900/10 bg-white p-5">
 	<div class="flex items-center justify-between gap-3">
-		<h2 class="text-xl font-black text-red-900">Rangliste</h2>
+		<h2 class="flex items-center gap-2 text-xl font-black text-red-900">
+			<Trophy size={20} aria-hidden="true" />
+			Rangliste
+		</h2>
 		{#if status === 'finished'}
 			<span class="text-sm font-bold text-green-900">Spiel beendet</span>
 		{/if}

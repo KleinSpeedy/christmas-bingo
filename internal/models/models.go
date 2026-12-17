@@ -1,5 +1,15 @@
 package models
 
+// GameStatus is the effective lifecycle status of a game.
+type GameStatus string
+
+const (
+	GameStatusPlanning   GameStatus = "planning"
+	GameStatusIncomplete GameStatus = "incomplete"
+	GameStatusActive     GameStatus = "active"
+	GameStatusFinished   GameStatus = "finished"
+)
+
 // User is an authenticated application user.
 type User struct {
 	ID       int64  `json:"id"`
@@ -8,14 +18,14 @@ type User struct {
 
 // GameSummary contains the public planning details for a game.
 type GameSummary struct {
-	ID          int64  `json:"id"`
-	Title       string `json:"title"`
-	InviteCode  string `json:"invite_code"`
-	Status      string `json:"status"`
-	StartsAt    string `json:"starts_at"`
-	EndsAt      string `json:"ends_at"`
-	CreatorID   int64  `json:"creator_id"`
-	PlayerCount int    `json:"player_count"`
+	ID          int64      `json:"id"`
+	Title       string     `json:"title"`
+	InviteCode  string     `json:"invite_code"`
+	Status      GameStatus `json:"status"`
+	StartsAt    string     `json:"starts_at"`
+	EndsAt      string     `json:"ends_at"`
+	CreatorID   int64      `json:"creator_id"`
+	PlayerCount int        `json:"player_count"`
 }
 
 // GamePlayer identifies a player in a game.
@@ -81,7 +91,7 @@ type LeaderboardEntry struct {
 
 // PlayState contains the effective game status, boards, and leaderboard.
 type PlayState struct {
-	Status      string             `json:"status"`
+	Status      GameStatus         `json:"status"`
 	StartsAt    string             `json:"starts_at"`
 	EndsAt      string             `json:"ends_at"`
 	Leaderboard []LeaderboardEntry `json:"leaderboard"`

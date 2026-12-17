@@ -1,5 +1,7 @@
 {
 	"recommendations": [
+		"esbenp.prettier-vscode",
+		"dbaeumer.vscode-eslint",
 		"svelte.svelte-vscode",
 		"bradlc.vscode-tailwindcss"
 	]

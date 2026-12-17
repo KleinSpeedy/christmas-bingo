@@ -25,7 +25,9 @@
 					: 'border-green-900/15 bg-white text-green-900 hover:bg-green-50'
 			}`}
 		>
-			<span class="flex size-8 items-center justify-center rounded-full bg-red-900 text-xs font-black text-white">
+			<span
+				class="flex size-8 items-center justify-center rounded-full bg-red-900 text-xs font-black text-white"
+			>
 				{avatarInitials(board.username)}
 			</span>
 			{board.username}

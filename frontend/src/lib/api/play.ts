@@ -25,7 +25,7 @@ export interface LeaderboardEntry {
 }
 
 export interface PlayState {
-	status: 'planning' | 'active' | 'finished';
+	status: 'planning' | 'incomplete' | 'active' | 'finished';
 	starts_at: string;
 	ends_at: string;
 	leaderboard: LeaderboardEntry[];

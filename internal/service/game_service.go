@@ -56,7 +56,11 @@ func (s *GameService) List(ctx context.Context, token string) ([]models.GameSumm
 
 	now := time.Now()
 	for i := range games {
-		if err := setEffectiveStatus(&games[i], now); err != nil {
+		promptIDs, err := s.prompts.ListPromptIDs(ctx, games[i].ID)
+		if err != nil {
+			return nil, internalError("Could not load games", "count game prompts", err)
+		}
+		if err := setEffectiveStatus(&games[i], now, len(promptIDs)); err != nil {
 			return nil, internalError("Could not load games", "parse game time", err)
 		}
 	}
@@ -86,7 +90,7 @@ func (s *GameService) Create(ctx context.Context, token, title string, startsAt,
 		}
 
 		if created {
-			if err := setEffectiveStatus(&game, time.Now()); err != nil {
+			if err := setEffectiveStatus(&game, time.Now(), 0); err != nil {
 				return models.GameSummary{}, internalError("Could not create game", "calculate game status", err)
 			}
 			return game, nil
@@ -142,10 +146,6 @@ func (s *GameService) Details(ctx context.Context, token string, gameID int64) (
 		return models.GameDetails{}, internalError("Could not load game", "load game details", err)
 	}
 
-	if err := setEffectiveStatus(&game, time.Now()); err != nil {
-		return models.GameDetails{}, internalError("Could not load game", "parse game time", err)
-	}
-
 	players, err := s.games.ListPlayers(ctx, gameID)
 	if err != nil {
 		return models.GameDetails{}, internalError("Could not load game", "load game players", err)
@@ -154,6 +154,10 @@ func (s *GameService) Details(ctx context.Context, token string, gameID int64) (
 	prompts, votes, err := s.prompts.ListForPlayer(ctx, gameID, user.ID)
 	if err != nil {
 		return models.GameDetails{}, internalError("Could not load game", "load game prompts", err)
+	}
+
+	if err := setEffectiveStatus(&game, time.Now(), len(prompts)); err != nil {
+		return models.GameDetails{}, internalError("Could not load game", "parse game time", err)
 	}
 
 	return models.GameDetails{Game: game, Players: players, Prompts: prompts, UserVotes: votes}, nil
@@ -300,15 +304,18 @@ func (s *GameService) EnsureBoardsGenerated(ctx context.Context, gameID int64) e
 		return nil
 	}
 
-	players, err := s.games.ListPlayers(ctx, gameID)
-	if err != nil {
-		return internalError("Could not generate boards", "list game players", err)
-	}
 	promptIDs, err := s.prompts.ListPromptIDs(ctx, gameID)
 	if err != nil {
 		return internalError("Could not generate boards", "list game prompts", err)
 	}
+	if len(promptIDs) < maxPrompts {
+		return nil
+	}
 
+	players, err := s.games.ListPlayers(ctx, gameID)
+	if err != nil {
+		return internalError("Could not generate boards", "list game players", err)
+	}
 	boards := shuffledBoards(players, promptIDs)
 	if err := s.games.EnsurePlayerCards(ctx, gameID, boards); err != nil {
 		return internalError("Could not generate boards", "create player boards", err)
@@ -331,11 +338,16 @@ func (s *GameService) ToggleCard(ctx context.Context, token string, gameID, card
 	if err != nil {
 		return models.PlayState{}, internalError("Could not update card", "load game", err)
 	}
-	status, err := gameStatus(game.StartsAt, game.EndsAt, time.Now())
+	promptIDs, err := s.prompts.ListPromptIDs(ctx, gameID)
+	if err != nil {
+		return models.PlayState{}, internalError("Could not load play state", "count game prompts", err)
+	}
+	now := time.Now()
+	status, err := gameStatus(game.StartsAt, game.EndsAt, now, len(promptIDs))
 	if err != nil {
 		return models.PlayState{}, internalError("Could not update card", "parse game time", err)
 	}
-	if status != "active" {
+	if status != models.GameStatusActive {
 		return models.PlayState{}, domainError(ErrorForbidden, "Cards can only be changed while the game is active")
 	}
 	if err := s.games.ToggleCard(ctx, gameID, cardID, user.ID); err != nil {
@@ -363,6 +375,20 @@ func (s *GameService) getPlayStateForUser(ctx context.Context, gameID int64, use
 	if err != nil {
 		return models.PlayState{}, err
 	}
+	promptIDs, err := s.prompts.ListPromptIDs(ctx, gameID)
+	if err != nil {
+		return models.PlayState{}, internalError("Could not load play state", "count game prompts", err)
+	}
+	status, err := gameStatus(game.StartsAt, game.EndsAt, time.Now(), len(promptIDs))
+	if err != nil {
+		return models.PlayState{}, internalError("Could not load play state", "parse game time", err)
+	}
+	if status == models.GameStatusIncomplete {
+		return models.PlayState{
+			Status: status, StartsAt: game.StartsAt, EndsAt: game.EndsAt,
+			Boards: []models.PlayerBoard{}, Leaderboard: []models.LeaderboardEntry{},
+		}, nil
+	}
 	if err := s.EnsureBoardsGenerated(ctx, gameID); err != nil {
 		return models.PlayState{}, err
 	}
@@ -372,7 +398,7 @@ func (s *GameService) getPlayStateForUser(ctx context.Context, gameID int64, use
 		return models.PlayState{}, err
 	}
 
-	return buildPlayState(game, players, cards)
+	return buildPlayState(game, players, cards, len(promptIDs))
 }
 
 func (s *GameService) findGameForPlayer(ctx context.Context, gameID, userID int64) (models.GameSummary, error) {
@@ -400,8 +426,8 @@ func (s *GameService) loadPlayData(ctx context.Context, gameID int64) ([]models.
 	return players, cards, nil
 }
 
-func buildPlayState(game models.GameSummary, players []models.GamePlayer, cards []models.PlayerBoardCard) (models.PlayState, error) {
-	status, err := gameStatus(game.StartsAt, game.EndsAt, time.Now())
+func buildPlayState(game models.GameSummary, players []models.GamePlayer, cards []models.PlayerBoardCard, promptCount int) (models.PlayState, error) {
+	status, err := gameStatus(game.StartsAt, game.EndsAt, time.Now(), promptCount)
 	if err != nil {
 		return models.PlayState{}, internalError("Could not load play state", "parse game time", err)
 	}
@@ -473,8 +499,8 @@ func shuffledBoards(players []models.GamePlayer, promptIDs []int64) map[int64][]
 	return boards
 }
 
-func setEffectiveStatus(game *models.GameSummary, now time.Time) error {
-	status, err := gameStatus(game.StartsAt, game.EndsAt, now)
+func setEffectiveStatus(game *models.GameSummary, now time.Time, promptCount int) error {
+	status, err := gameStatus(game.StartsAt, game.EndsAt, now, promptCount)
 	if err != nil {
 		return err
 	}
@@ -482,7 +508,7 @@ func setEffectiveStatus(game *models.GameSummary, now time.Time) error {
 	return nil
 }
 
-func gameStatus(startsAtValue, endsAtValue string, now time.Time) (string, error) {
+func gameStatus(startsAtValue, endsAtValue string, now time.Time, promptCount int) (models.GameStatus, error) {
 	startsAt, err := time.Parse(time.RFC3339, startsAtValue)
 	if err != nil {
 		return "", err
@@ -491,17 +517,20 @@ func gameStatus(startsAtValue, endsAtValue string, now time.Time) (string, error
 	if err != nil {
 		return "", err
 	}
-	return statusAt(startsAt, endsAt, now), nil
+	return statusAt(startsAt, endsAt, now, promptCount), nil
 }
 
-func statusAt(startsAt, endsAt, now time.Time) string {
+func statusAt(startsAt, endsAt, now time.Time, promptCount int) models.GameStatus {
 	if now.Before(startsAt) {
-		return "planning"
+		return models.GameStatusPlanning
+	}
+	if promptCount < maxPrompts {
+		return models.GameStatusIncomplete
 	}
 	if now.Before(endsAt) {
-		return "active"
+		return models.GameStatusActive
 	}
-	return "finished"
+	return models.GameStatusFinished
 }
 
 func bingoCount(cards []models.PlayerCard) int {

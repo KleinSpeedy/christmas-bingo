@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { login } from '../../lib/api/auth';
+	import { ArrowLeft } from '@lucide/svelte';
 	import { ApiError } from '../../lib/api';
+	import { authStore } from '../../lib/stores/auth';
+
+	$effect(() => {
+		if (!$authStore.loading && $authStore.user) {
+			void goto('/');
+		}
+	});
 
 	let username = $state('');
 	let password = $state('');
@@ -13,8 +20,8 @@
 		errorMessage = '';
 		isSubmitting = true;
 		try {
-			await login(username, password);
-			await goto('/dashboard');
+			await authStore.login(username, password);
+			await goto('/');
 		} catch (error) {
 			errorMessage =
 				error instanceof ApiError
@@ -27,12 +34,22 @@
 </script>
 
 <svelte:head>
-	<title>Anmelden – Christmas Bingo</title>
+	<title>Anmelden - Christmas Bingo</title>
 </svelte:head>
 
-<section class="mx-auto flex min-h-[calc(100vh-73px)] max-w-6xl items-center justify-center px-5 py-12">
-	<div class="w-full max-w-md rounded-3xl border border-red-900/10 bg-white/85 p-7 shadow-xl shadow-red-950/5 sm:p-10">
-		<a href="/" class="text-sm font-semibold text-green-900 hover:text-amber-600">← Zur Startseite</a>
+<section
+	class="mx-auto flex min-h-[calc(100vh-73px)] max-w-6xl items-center justify-center px-5 py-12"
+>
+	<div
+		class="w-full max-w-md rounded-3xl border border-red-900/10 bg-white/85 p-7 shadow-xl shadow-red-950/5 sm:p-10"
+	>
+		<a
+			href="/"
+			class="flex items-center gap-2 text-sm font-semibold text-green-900 hover:text-amber-600"
+		>
+			<ArrowLeft size={18} aria-hidden="true" />
+			Zur Startseite
+		</a>
 		<h1 class="mt-7 text-3xl font-black tracking-tight text-red-900">Anmelden</h1>
 
 		<form class="mt-8 space-y-5" onsubmit={submit}>
@@ -44,7 +61,7 @@
 					required
 					minlength="3"
 					maxlength="32"
-					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
+					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
 					placeholder="Username"
 				/>
 			</label>
@@ -55,23 +72,27 @@
 					type="password"
 					autocomplete="current-password"
 					required
-					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none transition placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
+					class="w-full rounded-xl border border-red-900/15 bg-cream px-4 py-3 text-red-950 outline-none placeholder:text-red-950/35 focus:border-green-900 focus:ring-4 focus:ring-green-900/10"
 					placeholder="Passwort"
 				/>
 			</label>
 			{#if errorMessage}
-				<p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{errorMessage}</p>
+				<p class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+					{errorMessage}
+				</p>
 			{/if}
 			<button
 				type="submit"
 				disabled={isSubmitting}
-				class="w-full rounded-xl bg-red-900 px-5 py-3.5 font-bold text-white shadow-lg shadow-red-950/10 transition hover:-translate-y-0.5 hover:bg-red-950 focus:outline-none focus:ring-4 focus:ring-red-800/25 disabled:cursor-wait disabled:opacity-60"
+				class="w-full rounded-xl bg-red-900 px-5 py-3.5 font-bold text-white shadow-lg shadow-red-950/10 hover:bg-red-950 focus:outline-none focus:ring-4 focus:ring-red-800/25 disabled:cursor-wait disabled:opacity-60"
 			>
 				{isSubmitting ? 'Anmeldung läuft …' : 'Anmelden'}
 			</button>
 		</form>
 		<p class="mt-6 text-center text-sm text-red-950/65">
-			Noch kein Konto? <a href="/register" class="font-bold text-green-900 hover:text-amber-600">Registrieren</a>
+			Noch kein Konto? <a href="/register" class="font-bold text-green-900 hover:text-amber-600">
+				Registrieren
+			</a>
 		</p>
 	</div>
 </section>

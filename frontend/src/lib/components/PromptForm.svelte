@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Plus } from '@lucide/svelte';
+
 	let {
 		lines = $bindable(''),
 		saving,
@@ -31,8 +33,9 @@
 		<button
 			type="submit"
 			disabled={saving || disabled || !lines.trim()}
-			class="rounded-xl bg-red-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-red-950 disabled:opacity-50"
+			class="flex items-center gap-2 rounded-xl bg-red-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-950 disabled:opacity-50"
 		>
+			<Plus size={16} aria-hidden="true" />
 			{saving ? 'Wird gespeichert …' : 'Aussagen hinzufügen'}
 		</button>
 	</div>

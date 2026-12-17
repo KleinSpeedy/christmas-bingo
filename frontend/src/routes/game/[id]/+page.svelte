@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
+	import { ArrowLeft, Check, Copy } from '@lucide/svelte';
 	import BingoGrid from '../../../lib/components/BingoGrid.svelte';
 	import Countdown from '../../../lib/components/Countdown.svelte';
 	import Leaderboard from '../../../lib/components/Leaderboard.svelte';
@@ -9,7 +10,7 @@
 	import PlayerSwitcher from '../../../lib/components/PlayerSwitcher.svelte';
 	import PromptForm from '../../../lib/components/PromptForm.svelte';
 	import PromptList from '../../../lib/components/PromptList.svelte';
-	import { currentUser, type User } from '../../../lib/api/auth';
+	import type { User } from '../../../lib/api/client';
 	import {
 		ApiError,
 		addPrompts,
@@ -19,6 +20,7 @@
 		type GameDetails
 	} from '../../../lib/api';
 	import { getPlayState, toggleCard, type PlayState } from '../../../lib/api/play';
+	import { authStore } from '../../../lib/stores/auth';
 	import { formatDateTime } from '../../../lib/utils/date';
 
 	let user = $state<User | null>(null);
@@ -30,6 +32,7 @@
 	let isLoadingPlay = $state(false);
 	let isSavingPrompts = $state(false);
 	let isCopying = $state(false);
+	let isCopied = $state(false);
 	let promptLines = $state('');
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 	let transitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -42,6 +45,16 @@
 	);
 
 	$effect(() => {
+		if ($authStore.loading) return;
+		if (!$authStore.user) {
+			if ($authStore.error) {
+				errorMessage = $authStore.error;
+				isLoading = false;
+			} else {
+				void goto('/login');
+			}
+			return;
+		}
 		const id = gameId;
 		errorMessage = '';
 		details = null;
@@ -51,6 +64,7 @@
 		transitionTimer = null;
 		user = null;
 		isLoading = true;
+		user = $authStore.user;
 		void loadGame(id);
 	});
 
@@ -61,11 +75,8 @@
 			return;
 		}
 		try {
-			const current = await currentUser();
-			if (id !== gameId) return;
 			const loadedDetails = await getGame(id);
 			if (id !== gameId) return;
-			user = current;
 			details = loadedDetails;
 			if (loadedDetails.game.status !== 'planning') {
 				await loadPlayState(id);
@@ -117,9 +128,6 @@
 	}
 
 	async function countdownComplete() {
-		if (details) {
-			details = { ...details, game: { ...details.game, status: 'active' } };
-		}
 		await loadPlayState(gameId);
 		if (playState?.status === 'planning' && !transitionTimer) {
 			transitionTimer = setTimeout(() => {
@@ -134,7 +142,8 @@
 		try {
 			playState = await toggleCard(gameId, cardId);
 		} catch (error) {
-			errorMessage = error instanceof ApiError ? error.message : 'Das Feld konnte nicht geändert werden.';
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Das Feld konnte nicht geändert werden.';
 		}
 	}
 
@@ -170,8 +179,10 @@
 		if (!details) return;
 		errorMessage = '';
 		isCopying = true;
+		isCopied = false;
 		try {
 			await navigator.clipboard.writeText(details.game.invite_code);
+			isCopied = true;
 		} catch {
 			errorMessage = 'Der Einladungscode konnte nicht kopiert werden.';
 		} finally {
@@ -188,10 +199,14 @@
 			promptLines = '';
 			await refreshGame();
 			if (result.added === 0) {
-				errorMessage = 'Es konnten keine Aussagen hinzugefügt werden. Das Limit von 25 ist möglicherweise erreicht.';
+				errorMessage =
+					'Es konnten keine Aussagen hinzugefügt werden. Das Limit von 25 ist möglicherweise erreicht.';
 			}
 		} catch (error) {
-			errorMessage = error instanceof ApiError ? error.message : 'Die Aussagen konnten nicht gespeichert werden.';
+			errorMessage =
+				error instanceof ApiError
+					? error.message
+					: 'Die Aussagen konnten nicht gespeichert werden.';
 		} finally {
 			isSavingPrompts = false;
 		}
@@ -203,7 +218,8 @@
 			await deletePrompt(gameId, promptId);
 			await refreshGame();
 		} catch (error) {
-			errorMessage = error instanceof ApiError ? error.message : 'Die Aussage konnte nicht gelöscht werden.';
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Die Aussage konnte nicht gelöscht werden.';
 		}
 	}
 
@@ -213,7 +229,8 @@
 			await togglePromptVote(gameId, promptId);
 			await refreshGame();
 		} catch (error) {
-			errorMessage = error instanceof ApiError ? error.message : 'Deine Stimme konnte nicht geändert werden.';
+			errorMessage =
+				error instanceof ApiError ? error.message : 'Deine Stimme konnte nicht geändert werden.';
 		}
 	}
 </script>
@@ -226,18 +243,44 @@
 	{#if isLoading}
 		<p class="rounded-2xl bg-white p-6 text-green-900">Spiel wird geladen …</p>
 	{:else if details && user}
-		<a href="/dashboard" class="text-sm font-semibold text-green-900 hover:text-amber-600">Zurück zu den Spielen</a>
+		<a
+			href="/dashboard"
+			class="flex items-center gap-2 text-sm font-semibold text-green-900 hover:text-amber-600"
+		>
+			<ArrowLeft size={18} aria-hidden="true" />
+			Zurück zu den Spielen
+		</a>
 		<div class="mt-5 grid gap-5 lg:grid-cols-[1fr_19rem]">
-			<div class="rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9">
+			<div
+				class="rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9"
+			>
 				<div class="flex flex-wrap items-start justify-between gap-4">
 					<div>
-						<h1 class="text-3xl font-black tracking-tight text-red-900 sm:text-4xl">{details.game.title}</h1>
+						<h1 class="text-3xl font-black tracking-tight text-red-900 sm:text-4xl">
+							{details.game.title}
+						</h1>
 						<p class="mt-3 text-sm text-red-950/60">
 							{formatDateTime(details.game.starts_at)} – {formatDateTime(details.game.ends_at)}
 						</p>
 					</div>
-					<span class="rounded-full bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-900">
-						{status === 'planning' ? 'Geplant' : status === 'active' ? 'Aktiv' : 'Beendet'}
+					<span
+						class={`rounded-full px-3 py-1.5 text-sm font-bold ${
+							status === 'incomplete'
+								? 'bg-red-100 text-red-900'
+								: status === 'planning'
+									? 'bg-amber-100 text-amber-900'
+									: status === 'active'
+										? 'bg-green-100 text-green-900'
+										: 'bg-red-100 text-red-900'
+						}`}
+					>
+						{status === 'incomplete'
+							? 'Unvollständig / Nicht gestartet'
+							: status === 'planning'
+								? 'Geplant'
+								: status === 'active'
+									? 'Aktiv'
+									: 'Beendet'}
 					</span>
 				</div>
 
@@ -248,30 +291,56 @@
 				{#if status === 'planning'}
 					<PlayerList players={details.players} />
 				{/if}
+				{#if status === 'incomplete'}
+					<p class="mt-7 rounded-xl bg-red-50 p-4 text-sm font-semibold text-red-900" role="status">
+						Das Spiel wurde nicht gestartet, da weniger als 25 Aussagen vorhanden sind ({details
+							.prompts.length} / 25).
+					</p>
+				{/if}
 			</div>
 
 			{#if status === 'planning'}
-				<aside class="rounded-3xl border border-amber-500/30 bg-amber-50/80 p-6 shadow-lg shadow-amber-950/5">
-					<h2 class="text-sm font-bold uppercase tracking-[0.14em] text-green-900">Einladungscode</h2>
-					<p class="mt-3 font-mono text-3xl font-black tracking-[0.2em] text-red-900">{details.game.invite_code}</p>
+				<aside
+					class="rounded-3xl border border-amber-500/30 bg-amber-50/80 p-6 shadow-lg shadow-amber-950/5"
+				>
+					<h2 class="text-sm font-bold uppercase tracking-[0.14em] text-green-900">
+						Einladungscode
+					</h2>
+					<p class="mt-3 font-mono text-3xl font-black tracking-[0.2em] text-red-900">
+						{details.game.invite_code}
+					</p>
 					<button
 						type="button"
 						onclick={copyInviteCode}
 						disabled={isCopying}
-						class="mt-4 w-full rounded-xl bg-green-900 px-4 py-3 font-bold text-white transition hover:bg-green-950 disabled:opacity-60"
+						class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-green-900 px-4 py-3 font-bold text-white hover:bg-green-950 disabled:opacity-60"
 					>
+						{#if isCopied}
+							<Check size={18} aria-hidden="true" />
+						{:else}
+							<Copy size={18} aria-hidden="true" />
+						{/if}
 						{isCopying ? 'Wird kopiert …' : 'Code kopieren'}
 					</button>
+					{#if isCopied}
+						<p class="mt-2 text-center text-sm font-semibold text-green-900" role="status">
+							Code kopiert
+						</p>
+					{/if}
 				</aside>
 			{/if}
 		</div>
 
 		{#if errorMessage}
-			<p class="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{errorMessage}</p>
+			<p class="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+				{errorMessage}
+			</p>
 		{/if}
 
 		{#if status === 'planning'}
-			<section class="mt-8 rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9">
+			<section
+				class="mt-8 rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9"
+			>
 				<div class="flex flex-wrap items-end justify-between gap-3">
 					<h2 class="text-2xl font-black text-red-900">Aussagen zum Abstimmen</h2>
 					<p class="font-bold text-green-900">{details.prompts.length} / 25</p>
@@ -290,6 +359,23 @@
 					prompts={details.prompts}
 					userVotes={details.user_votes}
 					canManage={details.game.creator_id === user.id}
+					onvote={toggleVote}
+					ondelete={removePrompt}
+				/>
+			</section>
+		{:else if status === 'incomplete'}
+			<section
+				class="mt-8 rounded-3xl border border-green-900/10 bg-white p-6 shadow-xl shadow-green-950/5 sm:p-9"
+			>
+				<div class="flex flex-wrap items-end justify-between gap-3">
+					<h2 class="text-2xl font-black text-red-900">Bisherige Aussagen</h2>
+					<p class="font-bold text-green-900">{details.prompts.length} / 25</p>
+				</div>
+				<PromptList
+					prompts={details.prompts}
+					userVotes={details.user_votes}
+					canManage={false}
+					readOnly={true}
 					onvote={toggleVote}
 					ondelete={removePrompt}
 				/>
@@ -321,7 +407,9 @@
 	{:else}
 		<div class="mx-auto max-w-xl rounded-2xl bg-white p-8 text-center shadow-xl">
 			<p class="text-red-800" role="alert">{errorMessage || 'Dieses Spiel ist nicht verfügbar.'}</p>
-			<a href="/dashboard" class="mt-5 inline-block font-bold text-green-900 underline">Zum Dashboard</a>
+			<a href="/dashboard" class="mt-5 inline-block font-bold text-green-900 underline">
+				Zum Dashboard
+			</a>
 		</div>
 	{/if}
 </section>

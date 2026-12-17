@@ -47,3 +47,5 @@
 ## Frontend Rules
 - **Minimalist & Functional UI:** Keep the UI strictly clean, uncluttered, and functional. Do NOT add decorative filler text, jokes, explanatory paragraphs, or visual clutter ("Schnörkeleien"). Labels, buttons, and data only.
 - **Separation of Concerns:** Keep `.svelte` files small. Extract API logic into `src/lib/api/` and shared logic (e.g., countdown math, initials generation) into `src/lib/utils/`.
+- **Frontend Structure:** `src/lib/stores/auth.ts` is the central authentication state; `src/lib/components/Navbar.svelte` provides the global navigation; `src/lib/components/DashboardView.svelte` is shared by `/` and `/dashboard`.
+- **Game Statuses:** `planning` is before the start time, `incomplete` means the game has started with fewer than 25 prompts, `active` is a started game with 25 prompts before its end time, and `finished` is a complete game after its end time.
